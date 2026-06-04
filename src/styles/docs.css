@@ -1,0 +1,155 @@
+/* docs-specific niceties on top of the shadcn theme tokens */
+html {
+  scroll-behavior: smooth;
+}
+.doc-section {
+  scroll-margin-top: 5rem; /* offset sticky header when jumping to anchors */
+}
+.doc-prose h2 {
+  scroll-margin-top: 5rem;
+}
+
+/* ──────────────────────────────────────────────────────────────────────────
+   Headless `html` adapter demo. The package emits stable `fr-*` class hooks and
+   ships zero CSS — this is ~40 lines of plain CSS styling those hooks, using the
+   site's theme tokens so it works in light/dark. Shows you can use the form
+   without shadcn (or any UI lib).
+   ────────────────────────────────────────────────────────────────────────── */
+.fr-demo .fr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+/* multi-step chrome */
+.fr-demo .fr-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  margin: 0 0 1rem;
+  color: var(--foreground);
+}
+.fr-demo .fr-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+.fr-demo .fr-step-chip {
+  font-size: 0.75rem;
+  font-weight: 500;
+  padding: 0.25rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--muted-foreground);
+}
+.fr-demo .fr-step-chip[data-active="true"] {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-foreground);
+}
+.fr-demo .fr-step,
+.fr-demo .fr-section {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0; /* let fieldset shrink in grid */
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.fr-demo .fr-section + .fr-section {
+  margin-top: 1.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+}
+.fr-demo .fr-step-title,
+.fr-demo .fr-section-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.fr-demo .fr-step-description,
+.fr-demo .fr-section-description {
+  font-size: 0.8rem;
+  color: var(--muted-foreground);
+}
+.fr-demo .fr-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.fr-demo .fr-field[data-type="checkbox"],
+.fr-demo .fr-field[data-type="switch"] {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+.fr-demo .fr-label {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.fr-demo .fr-required {
+  color: var(--destructive);
+}
+.fr-demo .fr-description {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+.fr-demo .fr-control {
+  width: 100%;
+  padding: 0.5rem 0.6rem;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+}
+.fr-demo .fr-field[data-type="checkbox"] .fr-control,
+.fr-demo .fr-field[data-type="switch"] .fr-control {
+  width: auto;
+}
+.fr-demo .fr-control:focus {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+  border-color: var(--ring);
+}
+.fr-demo .fr-field[data-invalid="true"] .fr-control {
+  border-color: var(--destructive);
+}
+.fr-demo .fr-radio-group {
+  display: flex;
+  gap: 1rem;
+}
+.fr-demo .fr-radio-option {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.875rem;
+}
+.fr-demo .fr-error {
+  font-size: 0.75rem;
+  color: var(--destructive);
+}
+.fr-demo .fr-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+.fr-demo .fr-btn {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  border-radius: 0.5rem;
+  border: 1px solid transparent;
+  cursor: pointer;
+}
+.fr-demo .fr-btn-primary {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.fr-demo .fr-btn-secondary,
+.fr-demo .fr-btn-outline {
+  background: transparent;
+  border-color: var(--border);
+  color: var(--foreground);
+}

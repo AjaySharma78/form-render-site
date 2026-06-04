@@ -10,9 +10,7 @@
     "skipLibCheck": true,
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"],
-      "schema-form-engine": ["../form-render/src/index.ts"],
-      "schema-form-engine/adapters/html": ["../form-render/src/adapters/html.tsx"]
+      "@/*": ["./src/*"]
     }
   },
   "include": ["src"]

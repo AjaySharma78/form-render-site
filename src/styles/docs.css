@@ -116,6 +116,32 @@ html {
 .fr-demo .fr-field[data-invalid="true"] .fr-control {
   border-color: var(--destructive);
 }
+/* password show/hide toggle */
+.fr-demo .fr-password {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.fr-demo .fr-password .fr-control {
+  flex: 1 1 auto;
+  width: auto;
+  padding-right: 3.75rem;
+}
+.fr-demo .fr-password-toggle {
+  position: absolute;
+  right: 0.35rem;
+  padding: 0.25rem 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  background: transparent;
+  border: none;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+.fr-demo .fr-password-toggle:hover:not(:disabled) {
+  color: var(--foreground);
+}
 .fr-demo .fr-radio-group {
   display: flex;
   gap: 1rem;

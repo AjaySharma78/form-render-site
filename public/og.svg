@@ -1,0 +1,31 @@
+<svg width="1200" height="630" viewBox="0 0 1200 630" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b0b0c" />
+      <stop offset="100%" stop-color="#17132a" />
+    </linearGradient>
+    <linearGradient id="brand" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#c084fc" />
+      <stop offset="50%" stop-color="#a78bfa" />
+      <stop offset="100%" stop-color="#818cf8" />
+    </linearGradient>
+  </defs>
+
+  <rect width="1200" height="630" fill="url(#bg)" />
+  <rect x="0" y="0" width="1200" height="6" fill="url(#brand)" />
+
+  <!-- LogoIcon mark, scaled up from the 32-unit viewBox -->
+  <g transform="translate(110 212) scale(7)">
+    <path
+      d="M19 6C15 6 13.5 8.5 13.5 12V13.5C13.5 13.5 17 12 19.5 12C22.5 12 23.5 13.5 23.5 15.5C23.5 17.5 21.5 19 18.5 19H13.5V21.5C13.5 24 15 26 19 26"
+      stroke="url(#brand)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+    <path d="M18.5 19L22.5 24.5"
+      stroke="url(#brand)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+  </g>
+
+  <text x="338" y="300" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="60" font-weight="700" fill="#ffffff">schema-form-engine</text>
+  <text x="340" y="356" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="32" font-weight="400" fill="#9ca3af">Headless, JSON-driven React forms</text>
+  <text x="340" y="404" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="28" font-weight="400" fill="#a78bfa">Schema &#8594; Zod + React Hook Form</text>
+
+  <text x="110" y="560" font-family="Consolas, Menlo, monospace" font-size="28" fill="#e5e7eb">npm i schema-form-engine</text>
+</svg>

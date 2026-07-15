@@ -2,6 +2,7 @@ import { FormRender } from "schema-form-engine";
 import { htmlComponents } from "schema-form-engine/adapters/html";
 import type { FormValues, ResolverMap } from "schema-form-engine";
 import { useState } from "react";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { postgresSchema } from "@/data/schema";
 
 /**
@@ -42,9 +43,10 @@ export function HtmlPlayground() {
         />
       </div>
       {submitted && (
-        <pre className="mt-6 max-h-80 overflow-auto rounded-lg bg-muted p-4 text-xs">
-          {JSON.stringify(submitted, showFiles, 2)}
-        </pre>
+        <ScrollArea className="mt-6 max-h-80 rounded-lg bg-muted">
+          <pre className="p-4 text-xs">{JSON.stringify(submitted, showFiles, 2)}</pre>
+          <ScrollBar orientation="horizontal" />
+        </ScrollArea>
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import { Search } from "lucide-react";
-import { NAV } from "@/data/content";
+import { getNav } from "@/data/content";
+import { useDocsVersion } from "@/components/version-provider";
 import {
   CommandDialog,
   CommandEmpty,
@@ -16,6 +17,8 @@ interface SearchDialogProps {
 }
 
 export function SearchDialog({ open, onOpenChange, onSelectSection }: SearchDialogProps) {
+  const { version } = useDocsVersion();
+  const NAV = getNav(version);
   return (
     <CommandDialog
       open={open}

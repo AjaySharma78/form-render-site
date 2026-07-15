@@ -1,8 +1,15 @@
-import { FormRender } from "schema-form-engine";
+// The v1 playground renders through the REAL published v1 package (installed
+// as the "schema-form-engine-v1" npm alias) so the two doc versions demo the
+// engine they document. The site's adapter is typed against v2 (a superset of
+// the v1 contract), hence the casts at the boundary.
+import { FormRender as FormRenderV1 } from "schema-form-engine-v1";
 import type { FormValues, ResolverMap, SubmitResult } from "schema-form-engine";
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { postgresSchema } from "@/data/schema";
 import { shadcnComponents, shadcnSlots } from "@/adapters/shadcn";
+
+type V1Props = ComponentProps<typeof FormRenderV1>;
 
 const resolvers: ResolverMap = {
   checkConnectionName: async (value, signal) => {
@@ -75,11 +82,11 @@ export function Playground() {
 
   return (
     <div className="rounded-xl border bg-card p-6 shadow-sm">
-      <FormRender
-        schema={postgresSchema}
-        components={shadcnComponents}
-        slots={shadcnSlots}
-        resolvers={resolvers}
+      <FormRenderV1
+        schema={postgresSchema as unknown as V1Props["schema"]}
+        components={shadcnComponents as unknown as V1Props["components"]}
+        slots={shadcnSlots as unknown as V1Props["slots"]}
+        resolvers={resolvers as unknown as V1Props["resolvers"]}
         onSubmit={handleSubmit}
         onAction={(action) => action === "test" && window.alert("Test connection clicked")}
       />
@@ -105,9 +112,10 @@ export function Playground() {
           <p className="mb-2 text-xs font-medium text-green-600">
             201 Created — this is the payload sent to your API (files now URLs):
           </p>
-          <pre className="max-h-80 overflow-auto rounded-lg bg-muted p-4 text-xs">
-            {JSON.stringify(status.payload, showFiles, 2)}
-          </pre>
+          <ScrollArea className="max-h-80 rounded-lg bg-muted">
+            <pre className="p-4 text-xs">{JSON.stringify(status.payload, showFiles, 2)}</pre>
+            <ScrollBar orientation="horizontal" />
+          </ScrollArea>
         </div>
       )}
 
@@ -116,9 +124,10 @@ export function Playground() {
           <p className="mb-2 text-xs font-medium text-amber-600">
             422 — server rejected it. The error is shown on the field above; the payload was:
           </p>
-          <pre className="max-h-80 overflow-auto rounded-lg bg-muted p-4 text-xs">
-            {JSON.stringify(status.payload, showFiles, 2)}
-          </pre>
+          <ScrollArea className="max-h-80 rounded-lg bg-muted">
+            <pre className="p-4 text-xs">{JSON.stringify(status.payload, showFiles, 2)}</pre>
+            <ScrollBar orientation="horizontal" />
+          </ScrollArea>
         </div>
       )}
     </div>

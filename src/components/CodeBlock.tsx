@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 
 export function CodeBlock({ children, lang = "tsx" }: { children: string; lang?: string }) {
   const [copied, setCopied] = useState(false);
@@ -27,9 +28,12 @@ export function CodeBlock({ children, lang = "tsx" }: { children: string; lang?:
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </Button>
       </div>
-      <pre className="overflow-x-auto p-4 text-[13px] leading-relaxed">
-        <code className="font-mono">{children}</code>
-      </pre>
+      <ScrollArea className="max-h-96">
+        <pre className="p-4 text-[13px] leading-relaxed">
+          <code className="font-mono">{children}</code>
+        </pre>
+        <ScrollBar orientation="horizontal" />
+      </ScrollArea>
     </div>
   );
 }

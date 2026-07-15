@@ -4,6 +4,8 @@
  * Vite alias. This is what a consumer would copy into their own app.
  */
 import type {
+  ArrayFieldSlotProps,
+  ArrayItemSlotProps,
   ButtonSlotProps,
   CellSlotProps,
   ComponentMap,
@@ -12,22 +14,32 @@ import type {
   FieldWrapperProps,
   FormSlots,
   GridSlotProps,
+  ReviewSlotProps,
   SectionSlotProps,
   StepSlotProps,
   StepperSlotProps,
 } from "schema-form-engine";
-import { useState } from "react";
+import { fileKey } from "schema-form-engine";
+import { useMemo, useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   BadgeQuestionMark,
+  CalendarIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   Eye,
   EyeOff,
   FileIcon,
+  Plus,
+  Trash2,
   X,
 } from "lucide-react";
 import type { Accept, FileRejection } from "react-dropzone";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
 import { Dropzone, DropzoneContent, DropzoneEmptyState } from "@/components/ui/dropzone";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -54,19 +66,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 
-const TEXT_LIKE = [
-  "text",
-  "email",
-  "search",
-  "tel",
-  "url",
-  "color",
-  "date",
-  "datetime-local",
-  "month",
-  "time",
-  "week",
-] as const;
+// date / datetime-local / month get shadcn Calendar pickers (below) instead
+const TEXT_LIKE = ["text", "email", "search", "tel", "url", "color", "time", "week"] as const;
 
 const BUTTON_VARIANT = {
   primary: "default",
@@ -91,21 +92,30 @@ export function ShadcnFieldWrapper({
   id,
   label,
   description,
+  tooltip,
   error,
   required,
   invalid,
+  validating,
+  descriptionId,
+  errorId,
   children,
 }: FieldWrapperProps) {
+  // field.tooltip wins the help icon; description falls back into it
+  const hint = tooltip ?? description;
   return (
-    <Field data-invalid={invalid} orientation={HORIZONTAL.has(field.type) ? "horizontal" : "vertical"}>
+    <Field
+      data-invalid={invalid}
+      aria-busy={validating || undefined}
+      orientation={HORIZONTAL.has(field.type) ? "horizontal" : "vertical"}
+    >
       {label && (
-        <FieldLabel htmlFor={id} className="flex items-center gap-1.5">
+        <FieldLabel htmlFor={id} id={`${id}-label`} className="flex items-center gap-1.5">
           <span>
             {label}
             {required && <span className="text-destructive"> *</span>}
           </span>
-          {/* description shown in a tooltip on a help icon next to the label */}
-          {description && (
+          {hint && (
             <TooltipProvider delayDuration={150}>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -116,7 +126,7 @@ export function ShadcnFieldWrapper({
                   />
                 </TooltipTrigger>
                 <TooltipContent side="top" align="center">
-                  {description}
+                  {hint}
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -124,7 +134,17 @@ export function ShadcnFieldWrapper({
         </FieldLabel>
       )}
       {children}
-      {error && <FieldError errors={[{ message: error }]} />}
+      {/* the visible description lives in the tooltip; give aria-describedby a real node */}
+      {description && (
+        <span id={descriptionId} className="sr-only">
+          {description}
+        </span>
+      )}
+      {error && (
+        <span id={errorId}>
+          <FieldError errors={[{ message: error }]} />
+        </span>
+      )}
     </Field>
   );
 }
@@ -321,7 +341,7 @@ function RadioField(p: FieldComponentProps<string>) {
 // Build react-dropzone's `accept` map from the JSON `field.accept` list.
 // MIME entries (containing "/") become keys; bare extensions are bucketed
 // under a catch-all key so they still filter by file name.
-function toAccept(accept?: string[]): Accept | undefined {
+function toAccept(accept?: readonly string[]): Accept | undefined {
   if (!accept?.length) return undefined;
   const out: Record<string, string[]> = {};
   for (const entry of accept) {
@@ -424,6 +444,27 @@ function FileField(p: FieldComponentProps<File | File[] | undefined>) {
                 <span className="text-muted-foreground shrink-0 text-[10px]">
                   ({formatSize(f.size)})
                 </span>
+                {(() => {
+                  const up = p.uploads?.[fileKey(f)];
+                  if (!up) return null;
+                  if (up.status === "uploading")
+                    return (
+                      <span
+                        className="text-muted-foreground shrink-0 text-[10px] tabular-nums"
+                        role="progressbar"
+                        aria-valuenow={up.progress}
+                      >
+                        {Math.round(up.progress)}%
+                      </span>
+                    );
+                  return up.status === "done" ? (
+                    <CheckIcon className="size-3 shrink-0 text-green-600" aria-label="Uploaded" />
+                  ) : (
+                    <span className="text-destructive shrink-0 text-[10px]" role="alert">
+                      upload failed
+                    </span>
+                  );
+                })()}
               </div>
               <Button
                 type="button"
@@ -443,6 +484,228 @@ function FileField(p: FieldComponentProps<File | File[] | undefined>) {
   );
 }
 
+// ── date pickers (shadcn Calendar in a Popover; values stay ISO strings) ──
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+
+// hoisted: Intl formatter construction is expensive — never do it per render
+const DATE_FMT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+const MONTH_FMT = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+
+function parseISODate(s: string | undefined): Date | undefined {
+  if (!s || !/^\d{4}-\d{2}-\d{2}/.test(s)) return undefined;
+  const [y, m, d] = s.slice(0, 10).split("-").map(Number);
+  const date = new Date(y, m - 1, d);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+const toISODate = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+function dateBounds(field: FieldComponentProps["field"]) {
+  const min = typeof field.min === "string" ? parseISODate(field.min) : undefined;
+  const max = typeof field.max === "string" ? parseISODate(field.max) : undefined;
+  return [...(min ? [{ before: min }] : []), ...(max ? [{ after: max }] : [])];
+}
+
+function pickerTriggerClass(p: FieldComponentProps<string>, empty: boolean) {
+  return cn(
+    "w-full justify-start text-left font-normal",
+    empty && "text-muted-foreground",
+    p.field.className,
+    p.field.classNames?.control,
+  );
+}
+
+/** `date` — value "yyyy-MM-dd". */
+function DateField(p: FieldComponentProps<string>) {
+  const [open, setOpen] = useState(false);
+  const selected = parseISODate(p.value);
+  const disabledDays = dateBounds(p.field);
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) p.onBlur();
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          id={p.id}
+          type="button"
+          variant="outline"
+          disabled={p.disabled}
+          aria-invalid={p.error ? true : undefined}
+          aria-describedby={p.describedBy}
+          className={pickerTriggerClass(p, !selected)}
+        >
+          <CalendarIcon className="size-4" />
+          {selected
+            ? DATE_FMT.format(selected)
+            : p.field.placeholder
+              ? p.t(p.field.placeholder)
+              : "Pick a date"}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0" align="start">
+        <Calendar
+          mode="single"
+          selected={selected}
+          defaultMonth={selected}
+          disabled={disabledDays.length ? disabledDays : undefined}
+          onSelect={(d) => {
+            p.onChange(d ? toISODate(d) : "");
+            setOpen(false);
+          }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** `datetime-local` — value "yyyy-MM-ddTHH:mm" (Calendar + a time input). */
+function DateTimeField(p: FieldComponentProps<string>) {
+  const [open, setOpen] = useState(false);
+  const [datePart = "", timePart = ""] = (p.value ?? "").split("T");
+  const selected = parseISODate(datePart);
+  const disabledDays = dateBounds(p.field);
+  const commit = (d: string, t: string) => p.onChange(d ? `${d}T${t || "00:00"}` : "");
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) p.onBlur();
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          id={p.id}
+          type="button"
+          variant="outline"
+          disabled={p.disabled}
+          aria-invalid={p.error ? true : undefined}
+          aria-describedby={p.describedBy}
+          className={pickerTriggerClass(p, !selected)}
+        >
+          <CalendarIcon className="size-4" />
+          {selected
+            ? `${DATE_FMT.format(selected)}${timePart ? ` · ${timePart}` : ""}`
+            : p.field.placeholder
+              ? p.t(p.field.placeholder)
+              : "Pick date & time"}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-auto p-0" align="start">
+        <Calendar
+          mode="single"
+          selected={selected}
+          defaultMonth={selected}
+          disabled={disabledDays.length ? disabledDays : undefined}
+          onSelect={(d) => commit(d ? toISODate(d) : "", timePart)}
+        />
+        <div className="border-t p-3">
+          <Input
+            type="time"
+            aria-label="Time"
+            value={timePart}
+            disabled={!selected}
+            onChange={(e) => commit(datePart, e.target.value)}
+          />
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+/** `month` — value "yyyy-MM" (year stepper + month grid, shadcn primitives only). */
+function MonthField(p: FieldComponentProps<string>) {
+  const [open, setOpen] = useState(false);
+  const value = /^\d{4}-\d{2}$/.test(p.value ?? "") ? p.value! : "";
+  const [year, setYear] = useState(() =>
+    value ? Number(value.slice(0, 4)) : new Date().getFullYear(),
+  );
+  const monthNames = useMemo(
+    () =>
+      Array.from({ length: 12 }, (_, i) =>
+        new Intl.DateTimeFormat(undefined, { month: "short" }).format(new Date(2000, i, 1)),
+      ),
+    [],
+  );
+  return (
+    <Popover
+      open={open}
+      onOpenChange={(o) => {
+        setOpen(o);
+        if (!o) p.onBlur();
+      }}
+    >
+      <PopoverTrigger asChild>
+        <Button
+          id={p.id}
+          type="button"
+          variant="outline"
+          disabled={p.disabled}
+          aria-invalid={p.error ? true : undefined}
+          aria-describedby={p.describedBy}
+          className={pickerTriggerClass(p, !value)}
+        >
+          <CalendarIcon className="size-4" />
+          {value
+            ? MONTH_FMT.format(new Date(Number(value.slice(0, 4)), Number(value.slice(5, 7)) - 1, 1))
+            : p.field.placeholder
+              ? p.t(p.field.placeholder)
+              : "Pick a month"}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent className="w-64 p-3" align="start">
+        <div className="mb-2 flex items-center justify-between">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            aria-label="Previous year"
+            onClick={() => setYear((y) => y - 1)}
+          >
+            <ChevronLeftIcon className="size-4" />
+          </Button>
+          <span className="text-sm font-medium">{year}</span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            aria-label="Next year"
+            onClick={() => setYear((y) => y + 1)}
+          >
+            <ChevronRightIcon className="size-4" />
+          </Button>
+        </div>
+        <div className="grid grid-cols-4 gap-1">
+          {monthNames.map((label, i) => {
+            const monthValue = `${year}-${pad2(i + 1)}`;
+            return (
+              <Button
+                key={label}
+                type="button"
+                size="sm"
+                variant={value === monthValue ? "default" : "ghost"}
+                onClick={() => {
+                  p.onChange(monthValue);
+                  setOpen(false);
+                }}
+              >
+                {label}
+              </Button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export const shadcnComponents: ComponentMap = {
   ...Object.fromEntries(TEXT_LIKE.map((t) => [t, TextField])),
   password: PasswordField,
@@ -455,6 +718,9 @@ export const shadcnComponents: ComponentMap = {
   multiselect: MultiSelectField,
   radio: RadioField,
   file: FileField,
+  date: DateField,
+  "datetime-local": DateTimeField,
+  month: MonthField,
 } as ComponentMap;
 
 // ── layout slots: built from shadcn primitives + Tailwind (no fr-* CSS) ──
@@ -463,24 +729,34 @@ function Title({ children }: ContainerSlotProps) {
   return <h2 className="text-2xl font-semibold tracking-tight mb-6">{children}</h2>;
 }
 
-function Stepper({ steps, current }: StepperSlotProps) {
+function Stepper({ steps, current, onStepClick }: StepperSlotProps) {
   return (
     <ol className="flex flex-wrap gap-2 mb-6">
-      {steps.map((s, i) => (
-        <li
-          key={s.id}
-          className={cn(
-            "rounded-full px-3 py-1 text-xs font-medium",
-            i === current
-              ? "bg-primary text-primary-foreground"
-              : i < current
-                ? "bg-muted text-foreground"
-                : "bg-muted text-muted-foreground",
-          )}
-        >
-          {s.title}
-        </li>
-      ))}
+      {steps.map((s, i) => {
+        const clickable = !!onStepClick && s.visited && i !== current;
+        const cls = cn(
+          "rounded-full px-3 py-1 text-xs font-medium",
+          i === current
+            ? "bg-primary text-primary-foreground"
+            : i < current
+              ? "bg-muted text-foreground"
+              : "bg-muted text-muted-foreground",
+          clickable && "cursor-pointer hover:ring-1 hover:ring-primary/40",
+        );
+        return (
+          <li key={s.id}>
+            {clickable ? (
+              <button type="button" className={cls} onClick={() => onStepClick!(i)}>
+                {s.title}
+              </button>
+            ) : (
+              <span className={cls} aria-current={i === current ? "step" : undefined}>
+                {s.title}
+              </span>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -545,6 +821,116 @@ function Actions({ children }: ContainerSlotProps) {
   );
 }
 
+/** Repeatable group container: label + rows + Add button (v2). */
+function ArrayFieldSlot({ field, label, description, error, onAdd, addLabel, children }: ArrayFieldSlotProps) {
+  return (
+    <fieldset
+      className={cn("space-y-3 rounded-lg border p-4", error && "border-destructive")}
+      data-field={field.name}
+    >
+      {label && <legend className="px-1 text-sm font-semibold">{label}</legend>}
+      {description && <p className="text-sm text-muted-foreground">{description}</p>}
+      <div className="space-y-3">{children}</div>
+      {error && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {error}
+        </p>
+      )}
+      <Button type="button" variant="secondary" size="sm" disabled={!onAdd} onClick={onAdd}>
+        <Plus className="size-4" />
+        {addLabel}
+      </Button>
+    </fieldset>
+  );
+}
+
+/** One row of a repeatable group: the row grid + remove/reorder controls (v2). */
+function ArrayItemSlot({ index, onRemove, removeLabel, onMoveUp, onMoveDown, children }: ArrayItemSlotProps) {
+  const sortable = onMoveUp !== undefined || onMoveDown !== undefined;
+  return (
+    <div className="flex items-start gap-2 rounded-md border bg-muted/30 p-3">
+      <div className="min-w-0 flex-1">{children}</div>
+      <div className="flex flex-col gap-1">
+        {sortable && (
+          <>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label={`Move item ${index + 1} up`}
+              disabled={!onMoveUp}
+              onClick={onMoveUp}
+            >
+              <ArrowUp className="size-4" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7"
+              aria-label={`Move item ${index + 1} down`}
+              disabled={!onMoveDown}
+              onClick={onMoveDown}
+            >
+              <ArrowDown className="size-4" />
+            </Button>
+          </>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="size-7"
+          aria-label={`${removeLabel} item ${index + 1}`}
+          disabled={!onRemove}
+          onClick={onRemove}
+        >
+          <Trash2 className="size-4" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Wizard review-step summary (v2): per-step groups with Edit links. */
+function ReviewSlot({ groups, onEdit, editLabel }: ReviewSlotProps) {
+  const show = (v: unknown): string => {
+    if (v === undefined || v === null || v === "") return "—";
+    if (typeof v === "boolean") return v ? "Yes" : "No";
+    if (typeof File !== "undefined" && v instanceof File) return v.name;
+    if (Array.isArray(v)) {
+      if (!v.length) return "—";
+      if (v.every((x) => typeof x !== "object" || x === null)) return v.map(String).join(", ");
+      return `${v.length} item${v.length === 1 ? "" : "s"}`;
+    }
+    if (typeof v === "object") return JSON.stringify(v);
+    return String(v);
+  };
+  return (
+    <div className="space-y-4">
+      {groups.map((g) => (
+        <section key={g.id} className="rounded-lg border p-4">
+          <header className="mb-3 flex items-center justify-between">
+            <h4 className="text-sm font-semibold">{g.title}</h4>
+            <Button type="button" variant="outline" size="sm" onClick={() => onEdit(g.index)}>
+              {editLabel}
+            </Button>
+          </header>
+          <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+            {g.items.map((item) => (
+              <div key={item.name}>
+                <dt className="text-xs text-muted-foreground">{item.label}</dt>
+                <dd className="text-sm wrap-break-word">{show(item.value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 /** Full shadcn slot bundle — pass via <FormRender slots={shadcnSlots} /> for a 100% shadcn form. */
 export const shadcnSlots: Partial<FormSlots> = {
   Button: FormButton,
@@ -556,4 +942,7 @@ export const shadcnSlots: Partial<FormSlots> = {
   Grid,
   Cell,
   Actions,
+  ArrayField: ArrayFieldSlot,
+  ArrayItem: ArrayItemSlot,
+  Review: ReviewSlot,
 };

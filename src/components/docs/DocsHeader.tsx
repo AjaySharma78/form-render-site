@@ -1,9 +1,15 @@
 import { useEffect, useState } from "react";
-import { Menu, Moon, Search, Sun, Monitor } from "lucide-react";
+import { ChevronDown, Menu, Moon, Search, Sun } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/Logo";
-import { NAV } from "@/data/content";
+import { getNav } from "@/data/content";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  useDocsVersion,
+  VERSION_META,
+  type DocsVersion,
+} from "@/components/version-provider";
 import {
   Sheet,
   SheetContent,
@@ -32,8 +38,10 @@ interface DocsHeaderProps {
 
 export function DocsHeader({ activeId, onSearchClick, onSelectSection }: DocsHeaderProps) {
   const { theme, setTheme } = useTheme();
+  const { version, setVersion } = useDocsVersion();
   const [isMac, setIsMac] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const NAV = getNav(version);
 
   useEffect(() => {
     setIsMac(/Mac|iPod|iPhone|iPad/.test(navigator.userAgent));
@@ -56,7 +64,8 @@ export function DocsHeader({ activeId, onSearchClick, onSelectSection }: DocsHea
               </SheetTitle>
               <SheetDescription>Documentation & reference</SheetDescription>
             </SheetHeader>
-            <nav className="space-y-6 overflow-y-auto pr-1">
+            <ScrollArea className="min-h-0 flex-1">
+            <nav className="space-y-6 pr-3">
               {NAV.map((g) => (
                 <div key={g.group}>
                   <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
@@ -85,16 +94,50 @@ export function DocsHeader({ activeId, onSearchClick, onSelectSection }: DocsHea
                 </div>
               ))}
             </nav>
+            </ScrollArea>
           </SheetContent>
         </Sheet>
 
-        {/* Desktop Logo */}
+        {/* Desktop Logo + version switcher */}
         <a href="#introduction" className="flex items-center gap-2">
           <Logo textClassName="hidden sm:inline" />
-          <Badge variant="outline" className="font-normal text-muted-foreground">
-            v0.1
-          </Badge>
         </a>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-2 font-mono text-xs text-muted-foreground"
+              aria-label="Switch documentation version"
+            >
+              {VERSION_META[version].badge}
+              <ChevronDown className="size-3" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-52">
+            <DropdownMenuLabel className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-2 py-1">
+              Engine version
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              value={version}
+              onValueChange={(v) => setVersion(v as DocsVersion)}
+            >
+              {(Object.keys(VERSION_META) as DocsVersion[]).map((v) => (
+                <DropdownMenuRadioItem key={v} value={v} className="cursor-pointer">
+                  <span className="flex w-full items-center justify-between gap-2">
+                    {VERSION_META[v].label}
+                    {v === "v2" && (
+                      <Badge variant="outline" className="font-normal text-[10px]">
+                        new
+                      </Badge>
+                    )}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {/* Action Controls */}
         <div className="ml-auto flex items-center gap-2">

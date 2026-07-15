@@ -1,9 +1,12 @@
-import React from "react";
 import { Section, Pill } from "./Section";
 import { CodeBlock as Code } from "@/components/CodeBlock";
 import { Playground } from "@/components/Playground";
+import { PlaygroundBuilder } from "@/components/playground/PlaygroundBuilder";
 import { HtmlPlayground } from "@/components/HtmlPlayground";
+import { DocsContentV2 } from "./DocsContentV2";
+import { useDocsVersion } from "@/components/version-provider";
 import { Separator } from "@/components/ui/separator";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import {
   Table,
   TableBody,
@@ -14,6 +17,8 @@ import {
 } from "@/components/ui/table";
 
 export function DocsContent() {
+  const { version } = useDocsVersion();
+  const isV2 = version === "v2";
   return (
     <>
       <Section id="introduction" title="Introduction">
@@ -25,11 +30,56 @@ export function DocsContent() {
           <li>Validation compiles to <Pill>Zod</Pill>; state is managed by <Pill>React Hook Form</Pill>.</li>
           <li>Zero UI in the core — render via an injectable <Pill>components</Pill> map and <Pill>slots</Pill>.</li>
           <li>Conditional groups use <Pill>visibleWhen</Pill>, not bespoke arrays.</li>
+          {isV2 && (
+            <li>
+              v2 adds repeatable groups, computed values, typed schemas, uploads and{" "}
+              <a className="font-medium underline underline-offset-4" href="#v2-ai">AI generation</a>.
+            </li>
+          )}
         </ul>
       </Section>
 
       <Section id="installation" title="Installation">
-        <Code lang="bash">{`npm i schema-form-engine react-hook-form zod @hookform/resolvers`}</Code>
+        {isV2 ? (
+          <>
+            <Code lang="bash">{`npm i schema-form-engine react-hook-form zod @hookform/resolvers`}</Code>
+            <p>
+              Needs <Pill>zod ≥3.25</Pill>; Zod 4 works too — pair it with{" "}
+              <Pill>@hookform/resolvers ≥5</Pill>.
+            </p>
+            <h4 className="mt-4 mb-1.5 text-sm font-semibold text-foreground">
+              Picking a version
+            </h4>
+            <Code lang="bash">{`npm i schema-form-engine          # v2 — the current stable (latest)
+npm i schema-form-engine@0.1.3   # v1 — the previous major, still available
+npm i schema-form-engine@2.0.0   # pin an exact version`}</Code>
+            <p>
+              Already on v1 and migrating gradually? Run <strong>both at once</strong> — install
+              v1 under an npm alias so old and new forms coexist in the same app:
+            </p>
+            <Code lang="bash">{`npm i schema-form-engine@2
+npm i schema-form-engine-v1@npm:schema-form-engine@0.1.3`}</Code>
+            <p>
+              Old forms keep importing from <Pill>schema-form-engine-v1</Pill>, new ones from{" "}
+              <Pill>schema-form-engine</Pill> — details in the{" "}
+              <a className="font-medium underline underline-offset-4" href="#v2-migration">
+                migration guide
+              </a>
+              . Staying on v1? Switch these docs with the version picker in the header.
+            </p>
+          </>
+        ) : (
+          <>
+            <Code lang="bash">{`npm i schema-form-engine@0.1.3 react-hook-form zod @hookform/resolvers`}</Code>
+            <p>
+              You're reading the <strong>v1 docs</strong> — pin <Pill>@0.1.3</Pill> as above,
+              because a plain <Pill>npm i schema-form-engine</Pill> now installs{" "}
+              <strong>v2</strong> (the current stable). Switch to v2 in the header for repeatable
+              groups, computed values, uploads and AI generation — or run both side-by-side via an
+              npm alias (see the v2 migration guide).
+            </p>
+          </>
+        )}
       </Section>
 
       <Section id="quick-start" title="Quick Start">
@@ -61,14 +111,36 @@ export function LoginForm() {
       </Section>
 
       <Section id="playground" title="Playground">
-        <p>
-          A live, multi-step form rendered from JSON through the shadcn adapter — conditional fields,
-          gated steps, validation, files, and a multi-select. Fill it in and submit to see the values.
-        </p>
-        <div className="mt-4">
-          <Playground />
-        </div>
+        {isV2 ? (
+          <>
+            <p>
+              The full v2 builder: <strong>Preview</strong> renders the schema live through the
+              shadcn adapter, <strong>JSON</strong> is a Monaco editor with autocomplete from the
+              official JSON Schema, and <strong>✨ AI</strong> generates a validated schema from a
+              description (bring your own key). Load a template, edit anything, and{" "}
+              <strong>Share</strong> the exact state as a URL. Try the default job application:
+              repeatable rows, a computed total, a masked phone, upload-on-select with progress,
+              and a review step.
+            </p>
+            <div className="mt-4">
+              <PlaygroundBuilder />
+            </div>
+          </>
+        ) : (
+          <>
+            <p>
+              A live, multi-step form rendered from JSON through the shadcn adapter — conditional
+              fields, gated steps, validation, files, and a multi-select. Fill it in and submit to
+              see the values. <em>This demo runs on the actual published v1 package.</em>
+            </p>
+            <div className="mt-4">
+              <Playground />
+            </div>
+          </>
+        )}
       </Section>
+
+      {isV2 && <DocsContentV2 />}
 
       <Section id="schema" title="Schema">
         <p>A form is plain JSON: top-level settings, rules, and either flat <Pill>fields</Pill> or <Pill>steps</Pill>.</p>
@@ -92,7 +164,7 @@ export function LoginForm() {
 
       <Section id="field-types" title="Field Types">
         <p>Every native input type plus composite controls. Unknown types map to your own components.</p>
-        <div className="overflow-x-auto rounded-md border">
+        <ScrollArea className="rounded-md border">
           <Table>
             <TableHeader>
               <TableRow>
@@ -115,7 +187,8 @@ export function LoginForm() {
               ))}
             </TableBody>
           </Table>
-        </div>
+          <ScrollBar orientation="horizontal" />
+        </ScrollArea>
         <p>A multi-select is a <Pill>select</Pill> with the <Pill>multiple</Pill> flag (its value is an array).</p>
       </Section>
 
@@ -155,7 +228,7 @@ export function LoginForm() {
     "maxSize":  { "value": 5, "message": "Each file ≤ 5 MB" }
   } }`}</Code>
         <p>File rules compile to Zod just like any other field:</p>
-        <div className="overflow-x-auto rounded-md border">
+        <ScrollArea className="rounded-md border">
           <Table>
             <TableBody>
               {[
@@ -174,7 +247,8 @@ export function LoginForm() {
               ))}
             </TableBody>
           </Table>
-        </div>
+          <ScrollBar orientation="horizontal" />
+        </ScrollArea>
         <p>
           The <Pill>shadcn</Pill> adapter renders a drag-and-drop dropzone (built on{" "}
           <Pill>react-dropzone</Pill>) with a removable file list; the default headless{" "}
@@ -284,7 +358,7 @@ function makeS3FileField(store: React.MutableRefObject<Map<string, Up>>) {
     await saveToBackend(out);           // backend stores the URLs
   }}
 />;`}</Code>
-        <div className="overflow-x-auto rounded-md border">
+        <ScrollArea className="rounded-md border">
           <table className="min-w-full">
             <tbody>
               {[
@@ -300,7 +374,8 @@ function makeS3FileField(store: React.MutableRefObject<Map<string, Up>>) {
               ))}
             </tbody>
           </table>
-        </div>
+          <ScrollBar orientation="horizontal" />
+        </ScrollArea>
         <p>
           Tip: do a quick client-side size/type check in <Pill>addFiles</Pill> before calling{" "}
           <Pill>upload(f)</Pill> so you don't spend an S3 PUT on a file Zod will reject anyway.
@@ -401,7 +476,25 @@ function makeS3FileField(store: React.MutableRefObject<Map<string, Up>>) {
 { "name": "host", "type": "text", "label": "SSH Host",
   "visibleWhen": { "field": "useSsh", "is": true },
   "requiredWhen": { "field": "useSsh", "is": true } }`}</Code>
-        <p>Operators: <Pill>is</Pill> <Pill>not</Pill> <Pill>in</Pill> <Pill>gt/lt/gte/lte</Pill> <Pill>notEmpty</Pill> — nest with <Pill>all</Pill> / <Pill>any</Pill>.</p>
+        <p>
+          Operators: <Pill>is</Pill> <Pill>not</Pill> <Pill>in</Pill> <Pill>gt/lt/gte/lte</Pill>{" "}
+          <Pill>notEmpty</Pill>
+          {isV2 && (
+            <>
+              {" "}<Pill>isEmpty</Pill> <Pill>matches</Pill> <Pill>contains</Pill>{" "}
+              <Pill>containsAny</Pill>
+            </>
+          )}{" "}
+          — nest with <Pill>all</Pill> / <Pill>any</Pill>.
+          {isV2 && (
+            <>
+              {" "}Compare two fields with <Pill>{`{ "$field": "other" }`}</Pill>:{" "}
+              <Pill>{`{ "field": "end", "gt": { "$field": "start" } }`}</Pill>. In v2,{" "}
+              <Pill>requiredWhen</Pill>/<Pill>disabledWhen</Pill> accept full{" "}
+              <Pill>all</Pill>/<Pill>any</Pill> trees too.
+            </>
+          )}
+        </p>
       </Section>
 
       <Section id="layout" title="Layout">
@@ -473,7 +566,7 @@ import { shadcnComponents, shadcnSlots } from "./lib/form-render-shadcn";
 
       <Section id="slots" title="Slots">
         <p>Every structural piece is an injectable slot. Pass a partial set; the rest fall back to defaults.</p>
-        <div className="overflow-x-auto rounded-md border">
+        <ScrollArea className="rounded-md border">
           <Table>
             <TableBody>
               {[
@@ -484,6 +577,12 @@ import { shadcnComponents, shadcnSlots } from "./lib/form-render-shadcn";
                 ["Step / Section", "step + grouped-field containers"],
                 ["Grid / Cell", "12-column layout"],
                 ["Actions", "the button row"],
+                ...(isV2
+                  ? [
+                      ["ArrayField / ArrayItem", "repeatable groups: container + row chrome (v2)"],
+                      ["Review", "wizard review-step summary (v2)"],
+                    ]
+                  : []),
               ].map(([k, v]) => (
                 <TableRow key={k}>
                   <TableCell>
@@ -494,12 +593,25 @@ import { shadcnComponents, shadcnSlots } from "./lib/form-render-shadcn";
               ))}
             </TableBody>
           </Table>
-        </div>
+          <ScrollBar orientation="horizontal" />
+        </ScrollArea>
       </Section>
 
       <Section id="cli" title="CLI">
-        <Code lang="bash">{`# scaffold the shadcn adapter + install its UI components
+        {isV2 ? (
+          <Code lang="bash">{`# scaffold an adapter + install its deps
+npx schema-form-engine add shadcn [--out <path>] [--force] [--no-deps]
+npx schema-form-engine add mui | antd
+
+# check a schema (CI-friendly exit codes)
+npx schema-form-engine validate form.json
+
+# generate a validated schema with AI (ANTHROPIC_API_KEY or OPENAI_API_KEY)
+npx schema-form-engine generate "a contact form with subject dropdown" --out form.json`}</Code>
+        ) : (
+          <Code lang="bash">{`# scaffold the shadcn adapter + install its UI components
 npx schema-form-engine add shadcn [--out <path>] [--force] [--no-deps]`}</Code>
+        )}
         <p>Detects your package manager and shadcn aliases automatically; offers to run <Pill>shadcn init</Pill> if needed.</p>
       </Section>
 

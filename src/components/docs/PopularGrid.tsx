@@ -1,7 +1,10 @@
-import { POPULAR } from "@/data/content";
+import { getPopular } from "@/data/content";
+import { useDocsVersion } from "@/components/version-provider";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export function PopularGrid() {
+  const { version } = useDocsVersion();
+  const POPULAR = getPopular(version);
   return (
     <div className="mb-14">
       <h2 className="mb-4 text-sm font-semibold uppercase tracking-wider text-muted-foreground">

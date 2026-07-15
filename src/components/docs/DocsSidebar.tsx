@@ -1,12 +1,17 @@
-import { NAV } from "@/data/content";
+import { getNav } from "@/data/content";
+import { useDocsVersion } from "@/components/version-provider";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface DocsSidebarProps {
   activeId: string;
 }
 
 export function DocsSidebar({ activeId }: DocsSidebarProps) {
+  const { version } = useDocsVersion();
+  const NAV = getNav(version);
   return (
-    <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-56 shrink-0 overflow-y-auto py-8 md:block">
+    <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-56 shrink-0 md:block">
+      <ScrollArea className="h-full py-8 pr-2">
       <nav className="space-y-6">
         {NAV.map((g) => (
           <div key={g.group}>
@@ -32,6 +37,7 @@ export function DocsSidebar({ activeId }: DocsSidebarProps) {
           </div>
         ))}
       </nav>
+      </ScrollArea>
     </aside>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useScrollSpy } from "@/hooks/useScrollSpy";
-import { ALL_ITEMS } from "@/data/content";
+import { getAllItems } from "@/data/content";
+import { useDocsVersion } from "@/components/version-provider";
 import { DocsHeader } from "@/components/docs/DocsHeader";
 import { DocsSidebar } from "@/components/docs/DocsSidebar";
 import { DocsTableOfContents } from "@/components/docs/DocsTableOfContents";
@@ -10,6 +11,7 @@ import { PopularGrid } from "@/components/docs/PopularGrid";
 import { DocsContent } from "@/components/docs/DocsContent";
 
 export function Docs() {
+  const { version } = useDocsVersion();
   const [searchOpen, setSearchOpen] = useState(false);
 
   useEffect(() => {
@@ -23,7 +25,7 @@ export function Docs() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  const activeId = useScrollSpy(ALL_ITEMS.map((it) => it.id));
+  const activeId = useScrollSpy(getAllItems(version).map((it) => it.id));
 
   const handleSelectSection = (id: string) => {
     setSearchOpen(false);

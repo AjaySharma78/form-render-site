@@ -1,12 +1,17 @@
-import { ALL_ITEMS } from "@/data/content";
+import { getAllItems } from "@/data/content";
+import { useDocsVersion } from "@/components/version-provider";
+import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface DocsTableOfContentsProps {
   activeId: string;
 }
 
 export function DocsTableOfContents({ activeId }: DocsTableOfContentsProps) {
+  const { version } = useDocsVersion();
+  const ALL_ITEMS = getAllItems(version);
   return (
-    <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-48 shrink-0 overflow-y-auto py-10 lg:block">
+    <aside className="sticky top-14 hidden h-[calc(100vh-3.5rem)] w-48 shrink-0 lg:block">
+      <ScrollArea className="h-full py-10 pr-2">
       <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         On this page
       </p>
@@ -26,6 +31,7 @@ export function DocsTableOfContents({ activeId }: DocsTableOfContentsProps) {
           </li>
         ))}
       </ul>
+      </ScrollArea>
     </aside>
   );
 }

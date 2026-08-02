@@ -11,9 +11,11 @@ import formJsonSchema from "schema-form-engine/schema.json";
 export function SchemaEditor({
   value,
   onChange,
+  height = "480px",
 }: {
   value: string;
   onChange: (next: string) => void;
+  height?: string;
 }) {
   const { theme } = useTheme();
   const dark = theme === "dark";
@@ -34,7 +36,7 @@ export function SchemaEditor({
   return (
     <div className="overflow-hidden rounded-lg border">
       <Editor
-        height="480px"
+        height={height}
         defaultLanguage="json"
         value={value}
         onChange={(v) => onChange(v ?? "")}

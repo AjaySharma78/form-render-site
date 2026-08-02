@@ -1,6 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, KeyRound, Sparkles, TriangleAlert, X } from "lucide-react";
 import { generateFormSchema } from "schema-form-engine/ai";
+import { safeStorage } from "@/lib/safe-storage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,8 +21,10 @@ const KEY_PLACEHOLDER: Record<Provider, string> = {
   openai: "sk-…",
   google: "AIza…",
 };
-const KEY_STORAGE = "playground-ai-key";
 const PROVIDER_STORAGE = "playground-ai-provider";
+// scoped per provider — a key typed for Anthropic is meaningless once you
+// switch to OpenAI/Google, so each provider keeps its own slot.
+const keyStorageKey = (provider: Provider) => `playground-ai-key:${provider}`;
 
 type ImageMediaType = "image/png" | "image/jpeg" | "image/webp" | "image/gif";
 type AiImage = { base64: string; mediaType: ImageMediaType; name: string };
@@ -64,12 +67,16 @@ function readAsAiImage(file: File): Promise<AiImage> {
  * request goes straight from YOUR browser to the provider (no proxy, nothing
  * logged by this site). Attach a screenshot of any form to recreate it.
  * Output is validated (with one auto-repair round) before it reaches the editor.
+ *
+ * In-flight requests are cancelled (AbortController) whenever a new one starts
+ * or this panel unmounts (switching away from the AI tab) — a stale response
+ * can never land after the fact and overwrite newer work elsewhere.
  */
 export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => void }) {
   const [provider, setProvider] = useState<Provider>(
-    () => (sessionStorage.getItem(PROVIDER_STORAGE) as Provider) || "anthropic",
+    () => (safeStorage.get("session", PROVIDER_STORAGE) as Provider) || "anthropic",
   );
-  const [apiKey, setApiKey] = useState(() => sessionStorage.getItem(KEY_STORAGE) ?? "");
+  const [apiKey, setApiKey] = useState(() => safeStorage.get("session", keyStorageKey(provider)) ?? "");
   const [prompt, setPrompt] = useState(
     "A job application form with personal details, a repeatable work experience section, and a review step",
   );
@@ -78,6 +85,16 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const requestId = useRef(0);
+
+  // cancel any in-flight request if the panel unmounts (e.g. switching tabs)
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  function switchProvider(next: Provider) {
+    setProvider(next);
+    setApiKey(safeStorage.get("session", keyStorageKey(next)) ?? "");
+  }
 
   async function attach(file: File | undefined | null) {
     if (!file) return;
@@ -101,18 +118,25 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
 
   async function generate() {
     if (!apiKey.trim() || !prompt.trim() || busy) return;
+    abortRef.current?.abort(); // superseded by this call
+    const controller = new AbortController();
+    abortRef.current = controller;
+    const myRequest = ++requestId.current;
+
     setBusy(true);
     setError(null);
     setNote(null);
-    sessionStorage.setItem(KEY_STORAGE, apiKey);
-    sessionStorage.setItem(PROVIDER_STORAGE, provider);
+    safeStorage.set("session", keyStorageKey(provider), apiKey);
+    safeStorage.set("session", PROVIDER_STORAGE, provider);
     try {
       const { schema, repaired } = await generateFormSchema({
         prompt,
         provider,
         apiKey: apiKey.trim(),
         image: image ? { base64: image.base64, mediaType: image.mediaType } : undefined,
+        signal: controller.signal,
       });
+      if (requestId.current !== myRequest) return; // superseded or unmounted — drop it
       onGenerated(JSON.stringify(schema, null, 2));
       setNote(
         repaired
@@ -120,9 +144,11 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
           : "Generated — loaded into the editor.",
       );
     } catch (e) {
+      if (requestId.current !== myRequest) return;
+      if (e instanceof DOMException && e.name === "AbortError") return;
       setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      if (requestId.current === myRequest) setBusy(false);
     }
   }
 
@@ -131,7 +157,7 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
       <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
         <div className="space-y-1.5">
           <Label htmlFor="ai-provider">Provider</Label>
-          <Select value={provider} onValueChange={(v) => setProvider(v as Provider)}>
+          <Select value={provider} onValueChange={(v) => switchProvider(v as Provider)} disabled={busy}>
             <SelectTrigger id="ai-provider" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -153,6 +179,7 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
             value={apiKey}
             onChange={(e) => setApiKey(e.target.value)}
             autoComplete="off"
+            disabled={busy}
           />
         </div>
       </div>
@@ -166,6 +193,7 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
           onChange={(e) => setPrompt(e.target.value)}
           onPaste={onPaste}
           placeholder="Describe the form you want… (or paste a screenshot right here)"
+          disabled={busy}
         />
       </div>
 
@@ -198,13 +226,14 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
               variant="ghost"
               size="icon"
               aria-label="Remove screenshot"
+              disabled={busy}
               onClick={() => setImage(null)}
             >
               <X />
             </Button>
           </div>
         ) : (
-          <Button type="button" variant="outline" onClick={() => fileInput.current?.click()}>
+          <Button type="button" variant="outline" disabled={busy} onClick={() => fileInput.current?.click()}>
             <ImagePlus /> Attach a screenshot
           </Button>
         )}
@@ -237,7 +266,11 @@ export function AiPanel({ onGenerated }: { onGenerated: (schemaJson: string) => 
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" /> {error}
         </p>
       )}
-      {note && <p className="text-sm font-medium text-green-600">{note}</p>}
+      {note && (
+        <p role="status" aria-live="polite" className="text-sm font-medium text-green-600">
+          {note}
+        </p>
+      )}
     </div>
   );
 }

@@ -1,7 +1,8 @@
+import { ArrowRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Section, Pill } from "./Section";
 import { CodeBlock as Code } from "@/components/CodeBlock";
 import { Playground } from "@/components/Playground";
-import { PlaygroundBuilder } from "@/components/playground/PlaygroundBuilder";
 import { HtmlPlayground } from "@/components/HtmlPlayground";
 import { DocsContentV2 } from "./DocsContentV2";
 import { useDocsVersion } from "@/components/version-provider";
@@ -114,16 +115,30 @@ export function LoginForm() {
         {isV2 ? (
           <>
             <p>
-              The full v2 builder: <strong>Preview</strong> renders the schema live through the
-              shadcn adapter, <strong>JSON</strong> is a Monaco editor with autocomplete from the
-              official JSON Schema, and <strong>✨ AI</strong> generates a validated schema from a
-              description (bring your own key). Load a template, edit anything, and{" "}
-              <strong>Share</strong> the exact state as a URL. Try the default job application:
-              repeatable rows, a computed total, a masked phone, upload-on-select with progress,
-              and a review step.
+              The playground has its own full-page workspace now: a <strong>visual builder</strong>{" "}
+              (drag/click fields onto the canvas, edit validation and a full condition-tree editor
+              for <Pill>visibleWhen</Pill>/<Pill>requiredWhen</Pill>/<Pill>disabledWhen</Pill> in the
+              property panel, manage steps and a review-step toggle — the JSON writes itself, and
+              switching between single-page and multi-step remembers your step layout so converting
+              back restores it), a Monaco editor with autocomplete from the official JSON Schema, a
+              live side-by-side preview, <strong>✨ AI</strong> generation from a description or a
+              screenshot (bring your own key), templates, and <strong>Share</strong> links that
+              capture the exact state.
             </p>
-            <div className="mt-4">
-              <PlaygroundBuilder />
+            <div className="bg-card mt-4 flex flex-col items-start gap-4 rounded-xl border p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <p className="font-semibold">Build a form visually — own the JSON</p>
+                <p className="text-muted-foreground mt-1 text-sm">
+                  Opens in the drag-and-drop builder with the live preview beside it. Or
+                  load the job application template: repeatable rows, a computed total, a masked
+                  phone, uploads with progress, and a review step.
+                </p>
+              </div>
+              <Button asChild className="shrink-0">
+                <a href="/playground">
+                  Open Playground <ArrowRight className="size-4" />
+                </a>
+              </Button>
             </div>
           </>
         ) : (
@@ -562,6 +577,24 @@ import { shadcnComponents, shadcnSlots } from "./lib/form-render-shadcn";
   slots={shadcnSlots}
   onSubmit={save}
 />;`}</Code>
+        {isV2 && (
+          <>
+            <h4 className="mt-6 mb-1.5 text-sm font-semibold text-foreground">
+              Not on shadcn? Four more adapters ship in the box (v2.2)
+            </h4>
+            <Code lang="bash">{`npx schema-form-engine add chakra    # Chakra UI v3 — full slots (arrays, review, stepper)
+npx schema-form-engine add mantine   # Mantine v8 — full slots + @mantine/dates pickers
+npx schema-form-engine add mui       # Material UI — controls + Button/FieldWrapper
+npx schema-form-engine add antd      # Ant Design — controls + Button/FieldWrapper`}</Code>
+            <p>
+              Each command copies a template into <Pill>src/lib/</Pill> and installs that design
+              system's packages. Every template is typechecked against its real UI library in the
+              engine's CI (<Pill>npm run check:adapters</Pill>) — the full capability matrix lives
+              in the package's <Pill>docs/adapters.md</Pill>, which is also the contract for
+              writing your own.
+            </p>
+          </>
+        )}
       </Section>
 
       <Section id="slots" title="Slots">
@@ -599,15 +632,32 @@ import { shadcnComponents, shadcnSlots } from "./lib/form-render-shadcn";
 
       <Section id="cli" title="CLI">
         {isV2 ? (
-          <Code lang="bash">{`# scaffold an adapter + install its deps
+          <>
+            <Code lang="bash">{`# scaffold an adapter + install its deps
 npx schema-form-engine add shadcn [--out <path>] [--force] [--no-deps]
-npx schema-form-engine add mui | antd
+npx schema-form-engine add chakra | mantine | mui | antd
 
 # check a schema (CI-friendly exit codes)
 npx schema-form-engine validate form.json
 
-# generate a validated schema with AI (ANTHROPIC_API_KEY or OPENAI_API_KEY)
-npx schema-form-engine generate "a contact form with subject dropdown" --out form.json`}</Code>
+# semantic diff between two schema versions — breaking / risky / cosmetic
+npx schema-form-engine diff form.v1.json form.v2.json [--json] [--strict] [--verbose] [--fail-on breaking|risky]
+
+# generate a validated schema with AI (ANTHROPIC_API_KEY, OPENAI_API_KEY, or GOOGLE_API_KEY)
+npx schema-form-engine generate "a contact form with subject dropdown" --out form.json
+
+# run the MCP server for Claude Code / Cursor / any agent (see "Agents & MCP")
+npx schema-form-engine mcp`}</Code>
+            <p>
+              <Pill>diff</Pill> classifies every change by its impact on <em>existing data</em>:
+              a removed field, a tightened <Pill>min</Pill>, or a deleted option is{" "}
+              <strong>breaking</strong> (old payloads stop validating); condition or default
+              changes are <strong>risky</strong>; label/order changes are cosmetic. Exit 1 when
+              the <Pill>--fail-on</Pill> threshold (default <Pill>breaking</Pill>) is hit — run
+              it in CI next to <Pill>validate</Pill>. Renames are detected heuristically
+              (same type + matching properties); <Pill>--strict</Pill> turns that off.
+            </p>
+          </>
         ) : (
           <Code lang="bash">{`# scaffold the shadcn adapter + install its UI components
 npx schema-form-engine add shadcn [--out <path>] [--force] [--no-deps]`}</Code>

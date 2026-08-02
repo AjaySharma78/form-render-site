@@ -153,6 +153,9 @@ export function DocsHeader({ activeId, onSearchClick, onSelectSection }: DocsHea
             </Badge>
           </Button>
           <Button variant="ghost" asChild className="hidden sm:inline-flex">
+            <a href="/playground">Playground</a>
+          </Button>
+          <Button variant="ghost" asChild className="hidden sm:inline-flex">
             <a href="https://www.npmjs.com/package/schema-form-engine" target="_blank" rel="noreferrer">
               npm
             </a>

@@ -1,8 +1,9 @@
-import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { compressToEncodedURIComponent, decompressFromEncodedURIComponent } from "lz-string";
 import {
   Check,
   ChevronDown,
+  Hammer,
   Link2,
   ClipboardCopy,
   Eye,
@@ -15,8 +16,18 @@ import type { FormSchema, FormValues } from "schema-form-engine";
 import { AI_SYSTEM_PROMPT } from "schema-form-engine/ai";
 import { shadcnComponents, shadcnSlots } from "@/adapters/shadcn";
 import { TEMPLATES, demoFormulas, demoResolvers, demoUploaders } from "@/data/templates";
+import { safeStorage } from "@/lib/safe-storage";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -30,6 +41,24 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SchemaEditor } from "./SchemaEditor";
 import { AiPanel } from "./AiPanel";
+import { BuilderTab } from "@/components/builder/BuilderTab";
+
+const BUILDER_FLAG_KEY = "playground-builder";
+// The visual builder is on by default; ?builder=0 hides it (persisted) as an
+// escape hatch, ?builder=1 re-enables. Storage access never throws (safeStorage).
+const BUILDER_ENABLED = (() => {
+  if (typeof window === "undefined") return true;
+  const param = new URLSearchParams(window.location.search).get("builder");
+  if (param === "0") {
+    safeStorage.set("local", BUILDER_FLAG_KEY, "0");
+    return false;
+  }
+  if (param === "1") safeStorage.remove("local", BUILDER_FLAG_KEY);
+  return safeStorage.get("local", BUILDER_FLAG_KEY) !== "0";
+})();
+
+// a share link past this length risks breaking in some browsers/chat clients
+const SHARE_LENGTH_WARNING = 6000;
 
 // File objects don't JSON-serialize; summarize for the payload panel.
 const showFiles = (_k: string, v: unknown) =>
@@ -37,38 +66,18 @@ const showFiles = (_k: string, v: unknown) =>
     ? { name: v.name, size: v.size, type: v.type }
     : v;
 
-/** Render-time safety net: a broken schema shows a message, not a white page. */
-class PreviewBoundary extends Component<
-  { resetKey: number; children: ReactNode },
-  { error: string | null }
-> {
-  state = { error: null as string | null };
-  static getDerivedStateFromError(e: unknown) {
-    return { error: e instanceof Error ? e.message : String(e) };
-  }
-  componentDidUpdate(prev: { resetKey: number }) {
-    if (prev.resetKey !== this.props.resetKey && this.state.error) this.setState({ error: null });
-  }
-  render() {
-    if (this.state.error)
-      return (
-        <p
-          role="alert"
-          className="border-destructive/40 bg-destructive/5 text-destructive rounded-md border p-4 text-sm"
-        >
-          The form crashed while rendering: {this.state.error}
-        </p>
-      );
-    return this.props.children;
-  }
-}
-
 /**
  * Playground v2 — edit the JSON (Monaco + official-schema autocomplete), watch
  * the form re-render live, load templates, generate with AI, and share the
- * exact state via a compressed URL. Runs on the LOCAL engine source in dev.
+ * exact state via a compressed URL.
+ *
+ * Two layouts:
+ * - "embedded" (docs page): Preview / JSON / AI as tabs in a card.
+ * - "page" (/playground): editor tabs on the left, preview always visible on
+ *   the right (stacked below on small screens).
  */
-export function PlaygroundBuilder() {
+export function PlaygroundBuilder({ variant = "embedded" }: { variant?: "embedded" | "page" }) {
+  const isPage = variant === "page";
   const [text, setText] = useState<string>(() => {
     const shared = new URLSearchParams(window.location.search).get("play");
     if (shared) {
@@ -78,14 +87,23 @@ export function PlaygroundBuilder() {
     return JSON.stringify(TEMPLATES[0].schema, null, 2);
   });
   const [templateId, setTemplateId] = useState<string>(TEMPLATES[0].id);
-  const [tab, setTab] = useState("preview");
+  // the dedicated page opens straight in the builder (JSON is one click away)
+  const [tab, setTab] = useState(isPage ? (BUILDER_ENABLED ? "build" : "json") : "preview");
   const [payload, setPayload] = useState<FormValues | null>(null);
   const [copied, setCopied] = useState<"" | "link" | "prompt">("");
+  const [copyError, setCopyError] = useState<string | null>(null);
+  const [shareWarning, setShareWarning] = useState(false);
+  const [pendingReplace, setPendingReplace] = useState<{ label: string; text: string; afterLoad?: () => void } | null>(null);
 
-  // debounce editor keystrokes before compiling/rendering
+  // any edit since the last load/generate — guards against silently
+  // discarding Build/JSON-tab work in progress.
+  const dirtyRef = useRef(false);
+
+  // debounce editor keystrokes before compiling/rendering (≤300ms so the
+  // Build tab reflects JSON edits within the sync budget)
   const [applied, setApplied] = useState(text);
   useEffect(() => {
-    const t = setTimeout(() => setApplied(text), 400);
+    const t = setTimeout(() => setApplied(text), 250);
     return () => clearTimeout(t);
   }, [text]);
 
@@ -107,42 +125,168 @@ export function PlaygroundBuilder() {
   }
   const current = lastGood.current;
 
+  function setTextFromEdit(next: string) {
+    dirtyRef.current = true;
+    setText(next);
+  }
+
+  function replaceText(next: string) {
+    dirtyRef.current = false;
+    setText(next);
+    setPayload(null);
+  }
+
   function loadTemplate(id: string) {
     const tpl = TEMPLATES.find((t) => t.id === id);
     if (!tpl) return;
-    setTemplateId(id);
-    setText(JSON.stringify(tpl.schema, null, 2));
-    setPayload(null);
-    setTab("preview");
+    const nextText = JSON.stringify(tpl.schema, null, 2);
+    const apply = () => {
+      setTemplateId(id);
+      replaceText(nextText);
+      if (!isPage) setTab("preview");
+    };
+    if (dirtyRef.current) setPendingReplace({ label: "load this template", text: nextText, afterLoad: apply });
+    else apply();
+  }
+
+  function onAiGenerated(json: string) {
+    const apply = () => {
+      replaceText(json);
+      setTab("json");
+    };
+    if (dirtyRef.current) setPendingReplace({ label: "use the generated schema", text: json, afterLoad: apply });
+    else apply();
   }
 
   async function copyShareLink() {
+    setCopyError(null);
+    const compressed = compressToEncodedURIComponent(text);
+    setShareWarning(compressed.length > SHARE_LENGTH_WARNING);
     const params = new URLSearchParams(window.location.search);
     params.set("v", "v2");
-    params.set("play", compressToEncodedURIComponent(text));
-    const url = `${window.location.origin}${window.location.pathname}?${params}#playground`;
-    await navigator.clipboard.writeText(url);
-    setCopied("link");
-    setTimeout(() => setCopied(""), 2000);
+    params.set("play", compressed);
+    // share links always point at the dedicated page
+    const url = `${window.location.origin}/playground?${params}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied("link");
+      setTimeout(() => setCopied(""), 2000);
+    } catch {
+      setCopyError("Couldn't copy — check clipboard permissions for this site.");
+    }
   }
 
   async function copyAsPrompt() {
-    await navigator.clipboard.writeText(
-      `${AI_SYSTEM_PROMPT}\n\n# Current schema (few-shot example)\n${text}`,
-    );
-    setCopied("prompt");
-    setTimeout(() => setCopied(""), 2000);
+    setCopyError(null);
+    try {
+      await navigator.clipboard.writeText(`${AI_SYSTEM_PROMPT}\n\n# Current schema (few-shot example)\n${text}`);
+      setCopied("prompt");
+      setTimeout(() => setCopied(""), 2000);
+    } catch {
+      setCopyError("Couldn't copy — check clipboard permissions for this site.");
+    }
   }
 
+  const problemsBanner = error && (
+    <div role="status" aria-live="polite" className="mb-2 rounded-md border border-amber-500/40 bg-amber-500/5">
+      <p className="flex items-center gap-1.5 px-3 pt-2 text-xs font-medium text-amber-700 dark:text-amber-400">
+        <TriangleAlert className="size-3.5" /> Schema problems — the preview shows the last valid
+        state
+      </p>
+      <ScrollArea className="max-h-36">
+        <pre className="p-3 text-xs whitespace-pre-wrap text-amber-700 dark:text-amber-400">
+          {error}
+        </pre>
+      </ScrollArea>
+    </div>
+  );
+
+  const previewPane = (
+    <>
+      {current ? (
+        <ErrorBoundary label="The form" resetKey={current.key}>
+          <FormRender
+            key={current.key}
+            schema={current.schema}
+            components={shadcnComponents}
+            slots={shadcnSlots}
+            formulas={demoFormulas}
+            uploaders={demoUploaders}
+            resolvers={demoResolvers}
+            onSubmit={(values) => setPayload(values)}
+          />
+        </ErrorBoundary>
+      ) : (
+        <p className="text-muted-foreground text-sm">Fix the schema to see the preview.</p>
+      )}
+
+      {payload ? (
+        <div className="mt-6">
+          <p className="mb-2 text-xs font-medium text-green-600">Submitted payload:</p>
+          <ScrollArea className="bg-muted max-h-80 rounded-lg">
+            <pre className="p-4 text-xs">{JSON.stringify(payload, showFiles, 2)}</pre>
+            <ScrollBar orientation="horizontal" />
+          </ScrollArea>
+        </div>
+      ) : (
+        <p className="text-muted-foreground mt-6 text-xs">
+          Edit the schema in the <span className="font-medium">JSON</span> tab, load a template, or
+          generate one with <span className="font-medium">AI</span>. Demo
+          formulas/uploaders/resolvers are injected — computed fields named{" "}
+          <code className="bg-muted rounded px-1">
+            lineTotal / grandTotal / totalYears / ticketTotal / premium
+          </code>
+          , uploader <code className="bg-muted rounded px-1">cdn</code>, resolvers{" "}
+          <code className="bg-muted rounded px-1">checkEmail / checkConnectionName</code>.
+        </p>
+      )}
+    </>
+  );
+
+  const jsonTab = (
+    <TabsContent value="json">
+      <ErrorBoundary label="The editor">
+        <SchemaEditor value={text} onChange={setTextFromEdit} height={isPage ? "max(480px, calc(100vh - 16rem))" : "480px"} />
+      </ErrorBoundary>
+      <p className="text-muted-foreground mt-2 text-xs">
+        Autocomplete and inline lint come from the official JSON Schema (
+        <code className="bg-muted rounded px-1">/schema.json</code>) as you type.
+      </p>
+    </TabsContent>
+  );
+
+  const aiTab = (
+    <TabsContent value="ai">
+      <ErrorBoundary label="The AI panel">
+        <AiPanel onGenerated={onAiGenerated} />
+      </ErrorBoundary>
+    </TabsContent>
+  );
+
+  const buildTab = BUILDER_ENABLED && (
+    <TabsContent value="build">
+      <ErrorBoundary label="The builder">
+        <BuilderTab text={text} schema={current?.schema ?? null} textIsValid={!!schema} onChange={setTextFromEdit} />
+      </ErrorBoundary>
+    </TabsContent>
+  );
+
   return (
-    <div className="bg-card rounded-xl border p-4 shadow-sm sm:p-6">
+    <div className={isPage ? "" : "bg-card rounded-xl border p-4 shadow-sm sm:p-6"}>
       <Tabs value={tab} onValueChange={setTab}>
         {/* toolbar */}
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <TabsList>
-            <TabsTrigger value="preview">
-              <Eye /> Preview
-            </TabsTrigger>
+            {!isPage && (
+              <TabsTrigger value="preview">
+                <Eye /> Preview
+              </TabsTrigger>
+            )}
+            {BUILDER_ENABLED && (
+              <TabsTrigger value="build">
+                <Hammer /> Build
+              </TabsTrigger>
+            )}
             <TabsTrigger value="json">
               <Braces /> JSON
             </TabsTrigger>
@@ -194,79 +338,80 @@ export function PlaygroundBuilder() {
           </div>
         </div>
 
-        {/* schema problems (shown on every tab so edits never fail silently) */}
-        {error && (
-          <div className="mb-2 rounded-md border border-amber-500/40 bg-amber-500/5">
-            <p className="flex items-center gap-1.5 px-3 pt-2 text-xs font-medium text-amber-700 dark:text-amber-400">
-              <TriangleAlert className="size-3.5" /> Schema problems — the preview shows the last
-              valid state
-            </p>
-            <ScrollArea className="max-h-36">
-              <pre className="p-3 text-xs whitespace-pre-wrap text-amber-700 dark:text-amber-400">
-                {error}
-              </pre>
-            </ScrollArea>
-          </div>
+        {shareWarning && (
+          <p role="status" aria-live="polite" className="text-muted-foreground mb-2 text-xs">
+            This schema is large — the share link may not work in every browser or chat tool. Copy
+            as prompt or the JSON tab's contents as a fallback.
+          </p>
+        )}
+        {copyError && (
+          <p role="alert" className="border-destructive/40 bg-destructive/5 text-destructive mb-2 rounded-md border p-2 text-xs">
+            {copyError}
+          </p>
         )}
 
-        <TabsContent value="json">
-          <SchemaEditor value={text} onChange={setText} />
-          <p className="text-muted-foreground mt-2 text-xs">
-            Autocomplete and lint come from the official JSON Schema (
-            <code className="bg-muted rounded px-1">/schema.json</code>) — try adding a field and
-            hitting <Badge variant="outline" className="px-1 font-mono text-[10px]">Ctrl+Space</Badge>.
-          </p>
-        </TabsContent>
+        {/* schema problems (shown on every tab so edits never fail silently) */}
+        {problemsBanner}
 
-        <TabsContent value="ai">
-          <AiPanel
-            onGenerated={(json) => {
-              setText(json);
-              setTab("json");
-            }}
-          />
-        </TabsContent>
-
-        <TabsContent value="preview">
-          {current ? (
-            <PreviewBoundary resetKey={current.key}>
-              <FormRender
-                key={current.key}
-                schema={current.schema}
-                components={shadcnComponents}
-                slots={shadcnSlots}
-                formulas={demoFormulas}
-                uploaders={demoUploaders}
-                resolvers={demoResolvers}
-                onSubmit={(values) => setPayload(values)}
-              />
-            </PreviewBoundary>
-          ) : (
-            <p className="text-muted-foreground text-sm">Fix the schema to see the preview.</p>
-          )}
-
-          {payload ? (
-            <div className="mt-6">
-              <p className="mb-2 text-xs font-medium text-green-600">Submitted payload:</p>
-              <ScrollArea className="bg-muted max-h-80 rounded-lg">
-                <pre className="p-4 text-xs">{JSON.stringify(payload, showFiles, 2)}</pre>
-                <ScrollBar orientation="horizontal" />
-              </ScrollArea>
+        {isPage ? (
+          /* dedicated page: editor left, live preview always visible right.
+             The Build tab needs the room (palette + canvas + properties), so it
+             takes the full width and the preview becomes a right rail only on
+             very wide screens. */
+          <div
+            className={
+              tab === "build"
+                ? // 3-up: canvas | property panel (inside BuilderTab) | preview —
+                  // the rendered form gets a real share (2/5) of the width
+                  "grid items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
+                : "grid items-start gap-4 xl:grid-cols-2"
+            }
+          >
+            <div className="min-w-0">
+              {buildTab}
+              {jsonTab}
+              {aiTab}
             </div>
-          ) : (
-            <p className="text-muted-foreground mt-6 text-xs">
-              Edit the schema in the <span className="font-medium">JSON</span> tab, load a
-              template, or generate one with <span className="font-medium">AI</span>. Demo
-              formulas/uploaders/resolvers are injected — computed fields named{" "}
-              <code className="bg-muted rounded px-1">
-                lineTotal / grandTotal / totalYears / ticketTotal / premium
-              </code>
-              , uploader <code className="bg-muted rounded px-1">cdn</code>, resolvers{" "}
-              <code className="bg-muted rounded px-1">checkEmail / checkConnectionName</code>.
-            </p>
-          )}
-        </TabsContent>
+            <div className="bg-card min-w-0 rounded-xl border p-4 shadow-sm sm:p-6">
+              <p className="text-muted-foreground mb-4 flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase">
+                <Eye className="size-3.5" /> Live preview
+              </p>
+              {previewPane}
+            </div>
+          </div>
+        ) : (
+          <>
+            {buildTab}
+            {jsonTab}
+            {aiTab}
+            <TabsContent value="preview">{previewPane}</TabsContent>
+          </>
+        )}
       </Tabs>
+
+      <Dialog open={!!pendingReplace} onOpenChange={(o) => !o && setPendingReplace(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Replace your current form?</DialogTitle>
+            <DialogDescription>
+              You have unsaved edits. This will {pendingReplace?.label} and discard them.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPendingReplace(null)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                pendingReplace?.afterLoad?.();
+                setPendingReplace(null);
+              }}
+            >
+              Replace
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

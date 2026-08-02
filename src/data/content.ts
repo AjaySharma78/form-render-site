@@ -49,6 +49,7 @@ const V2_NAV: { group: string; items: NavItem[] } = {
     { id: "v2-typed", label: "Typed Values" },
     { id: "v2-uploads", label: "Uploaders" },
     { id: "v2-ai", label: "AI Generation" },
+    { id: "v2-mcp", label: "Agents & MCP" },
     { id: "v2-migration", label: "Migrating from v1" },
   ],
 };

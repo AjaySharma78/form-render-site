@@ -269,6 +269,58 @@ const { schema, repaired } = await generateFormSchema({
         </p>
       </Section>
 
+      <Section id="v2-mcp" title="Agents & MCP">
+        <p>
+          v2.1 ships a <strong>Model Context Protocol server</strong>, so coding agents — Claude
+          Code, Cursor, VS Code, anything MCP — can generate and validate form schemas as
+          first-class tools. Tell your agent <em>"add a checkout form to my app"</em> and it
+          produces a schema that's already been through <Pill>validateSchema</Pill>.
+        </p>
+
+        <h3 className="mt-6 mb-2 text-lg font-semibold tracking-tight text-foreground">
+          Setup
+        </h3>
+        <p>
+          The MCP SDK is an <strong>optional</strong> peer dependency — only needed where the
+          server runs:
+        </p>
+        <Code lang="bash">{`npm i @modelcontextprotocol/sdk
+
+# Claude Code
+claude mcp add form-render -- npx -y schema-form-engine mcp`}</Code>
+        <p>Cursor (<Pill>.cursor/mcp.json</Pill>) and VS Code (<Pill>.vscode/mcp.json</Pill>):</p>
+        <Code lang="jsonc">{`{
+  "mcpServers": {
+    "form-render": { "command": "npx", "args": ["-y", "schema-form-engine", "mcp"] }
+  }
+}`}</Code>
+
+        <h3 className="mt-6 mb-2 text-lg font-semibold tracking-tight text-foreground">
+          Tools
+        </h3>
+        <ScrollArea className="rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Tool</TableHead>
+                <TableHead>What it does</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              <TableRow><TableCell><Pill>validate_form_schema</Pill></TableCell><TableCell className="text-muted-foreground">checks structure/refs/cycles; returns problems, never crashes — works offline</TableCell></TableRow>
+              <TableRow><TableCell><Pill>get_schema_reference</Pill></TableCell><TableCell className="text-muted-foreground">the official JSON Schema + the AI system prompt, for agents authoring schemas themselves</TableCell></TableRow>
+              <TableRow><TableCell><Pill>list_field_types</Pill></TableCell><TableCell className="text-muted-foreground">every field type + Field property with descriptions</TableCell></TableRow>
+              <TableRow><TableCell><Pill>generate_form_schema</Pill></TableCell><TableCell className="text-muted-foreground">description and/or screenshot path → validated schema (needs ANTHROPIC_API_KEY / OPENAI_API_KEY / GOOGLE_API_KEY in the server's env)</TableCell></TableRow>
+            </TableBody>
+          </Table>
+          <ScrollBar orientation="horizontal" />
+        </ScrollArea>
+        <p>
+          The validation and reference tools work with <strong>no API key at all</strong> — an
+          agent can author schemas itself and only use the engine to verify them.
+        </p>
+      </Section>
+
       <Section id="v2-migration" title="Migrating from v1">
         <p>Most v1 schemas run on v2 unchanged. The mechanical changes:</p>
         <ul className="ml-5 list-disc space-y-1">

@@ -25,7 +25,7 @@ import {
   renameField,
   updateField,
   type FieldAt,
-} from "./model";
+} from "schema-form-engine/builder";
 
 /** field keys the panel has UI for — everything else shows as an "advanced" chip */
 const HANDLED = new Set([

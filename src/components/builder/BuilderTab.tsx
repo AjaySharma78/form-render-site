@@ -75,7 +75,7 @@ import {
   type FieldAt,
   type Loc,
   type StepSnapshot,
-} from "./model";
+} from "schema-form-engine/builder";
 import { safeStorage } from "@/lib/safe-storage";
 import { PropertyPanel } from "./PropertyPanel";
 

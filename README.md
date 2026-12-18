@@ -38,10 +38,10 @@ exactly as documented in the engine's MIGRATION.md.
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm test            # vitest — pure builder/condition-tree logic (model.ts, conditions.ts)
+npm test            # vitest — pure site modules (the builder logic is tested in the package)
 ```
 
-The site consumes `schema-form-engine` as a normal npm dependency (currently `^2.0.0`
+The site consumes `schema-form-engine` as a normal npm dependency (currently `^2.2.0`, the first version with `schema-form-engine/builder`
 from the registry). After an engine release, bump it the usual way:
 
 ```bash
@@ -105,14 +105,11 @@ src/
 │   ├── PlaygroundBuilder.tsx       # tabs (Build/Preview/JSON/AI), templates, share, dirty-check
 │   ├── SchemaEditor.tsx            # Monaco + JSON-Schema autocomplete
 │   └── AiPanel.tsx                 # BYO-key AI generation (anthropic/openai/google, abortable)
-├── components/builder/
-│   ├── model.ts                    # pure schema ops (add/move/rename/remove field & step,
-│   │                                #   flat⇄step conversion, step-layout snapshot/restore)
-│   ├── conditions.ts               # pure Visibility-tree ops (the condition editor's core)
+├── components/builder/             # UI only; the pure schema + condition-tree ops come
+│   │                                #   from `schema-form-engine/builder`
 │   ├── BuilderTab.tsx               # canvas, toolbar, dnd-kit sortable, dialogs
 │   ├── PropertyPanel.tsx           # field inspector (validation, options, conditions)
-│   ├── ConditionEditor.tsx         # visibleWhen/requiredWhen/disabledWhen tree UI
-│   └── *.test.ts                   # vitest — run via `npm test`
+│   └── ConditionEditor.tsx         # visibleWhen/requiredWhen/disabledWhen tree UI
 ├── components/Playground.tsx       # v1 demo (runs on published 0.1.3)
 ├── components/HtmlPlayground.tsx   # unstyled html-adapter demo
 ├── adapters/shadcn.tsx             # shadcn adapter (incl. v2 Array/Review slots)

@@ -18,21 +18,24 @@ import {
   FIELD_REF_CAPABLE,
   OPERATORS,
   addCondition,
+  allFieldsWithLoc,
   buildCondition,
   changeOperator,
   classify,
+  getFields,
   getNode,
   isFieldRefOperand,
   operatorKeyOf,
   removeCondition,
+  sameLoc,
   setNode,
   toggleOperand,
   unwrapGroup,
   updateCondition,
   wrapInGroup,
+  type FieldAt,
   type OperatorKey,
-} from "./conditions";
-import { allFieldsWithLoc, getFields, sameLoc, type FieldAt } from "./model";
+} from "schema-form-engine/builder";
 
 const OPERATOR_LABEL: Record<OperatorKey, string> = {
   is: "is",
